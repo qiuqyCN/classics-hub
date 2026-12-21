@@ -5,7 +5,11 @@ export default defineNuxtConfig({
   modules: ['shadcn-nuxt'],
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
-  css: ['~/assets/css/tailwind.css'],
+  runtimeConfig: {
+    adminPassword: '',
+    sessionSecret: '',
+  },
+  css: ['~/assets/css/tailwind.css', '~/assets/css/reader.css'],
   vite: {
     plugins: [
       tailwindcss(),

@@ -1,0 +1,173 @@
+/* 阅读器主题变量 */
+.reader-theme-paper {
+  --r-bg: #f8f5ee;
+  --r-surface: #fffdf8;
+  --r-text: #2c2a25;
+  --r-muted: #8a8272;
+  --r-border: #e3dccd;
+  --r-accent: #8c5b30;
+}
+
+.reader-theme-sepia {
+  --r-bg: #f1e3c8;
+  --r-surface: #f8eed9;
+  --r-text: #43372a;
+  --r-muted: #8c7a61;
+  --r-border: #dcc9a6;
+  --r-accent: #8a5a2b;
+}
+
+.reader-theme-green {
+  --r-bg: #dfe8d8;
+  --r-surface: #e9f0e3;
+  --r-text: #2f3a2c;
+  --r-muted: #6e7c68;
+  --r-border: #c5d3bd;
+  --r-accent: #4f6b45;
+}
+
+.reader-theme-dark {
+  --r-bg: #17181a;
+  --r-surface: #202225;
+  --r-text: #c9c6bf;
+  --r-muted: #8a8880;
+  --r-border: #33363a;
+  --r-accent: #c79a6b;
+}
+
+.reader-shell {
+  background-color: var(--r-bg);
+  color: var(--r-text);
+}
+
+.reader-bar {
+  background-color: color-mix(in srgb, var(--r-bg) 88%, transparent);
+  border-color: var(--r-border);
+}
+
+.reader-panel {
+  background-color: var(--r-surface);
+  border-color: var(--r-border);
+}
+
+.reader-muted {
+  color: var(--r-muted);
+}
+
+.reader-divider {
+  background-color: var(--r-border);
+}
+
+.reader-content {
+  font-family: var(--r-font, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif);
+  font-size: var(--r-size, 19px);
+  line-height: var(--r-line-height, 1.95);
+  max-width: var(--r-width, 760px);
+  margin-inline: auto;
+  color: var(--r-text);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.reader-content :where(p) {
+  margin: 0 0 var(--r-para-gap, 0.9em);
+  text-indent: 2em;
+}
+
+.reader-content :where(p:empty) {
+  display: none;
+}
+
+.reader-content :where(h1, h2, h3, h4, h5) {
+  margin: 1.8em 0 0.9em;
+  font-weight: 600;
+  line-height: 1.45;
+  text-indent: 0;
+  color: var(--r-text);
+}
+
+.reader-content :where(h1) { font-size: 1.45em; }
+.reader-content :where(h2) { font-size: 1.3em; }
+.reader-content :where(h3) { font-size: 1.15em; }
+
+.reader-content :where(img, svg) {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+
+.reader-content :where(p) > img:only-child,
+.reader-content :where(div) > img:only-child,
+.reader-content > img {
+  display: block;
+  margin: 1.4em auto;
+}
+
+.reader-content :where(p:has(> img:only-child)) {
+  text-indent: 0;
+}
+
+.reader-content :where(a) {
+  color: var(--r-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reader-content :where(blockquote) {
+  margin: 1.2em 0;
+  padding: 0.2em 0 0.2em 1.1em;
+  border-left: 3px solid var(--r-border);
+  color: var(--r-muted);
+}
+
+.reader-content :where(blockquote p) {
+  text-indent: 0;
+}
+
+.reader-content :where(ul, ol) {
+  margin: 0.8em 0 1.1em;
+  padding-left: 1.6em;
+}
+
+.reader-content :where(ul) { list-style: disc; }
+.reader-content :where(ol) { list-style: decimal; }
+.reader-content :where(li) { margin: 0.3em 0; }
+.reader-content :where(li p) { text-indent: 0; margin-bottom: 0.2em; }
+
+.reader-content :where(table) {
+  width: 100%;
+  margin: 1.2em 0;
+  border-collapse: collapse;
+  font-size: 0.9em;
+  line-height: 1.6;
+}
+
+.reader-content :where(th, td) {
+  border: 1px solid var(--r-border);
+  padding: 0.4em 0.6em;
+  text-indent: 0;
+}
+
+.reader-content :where(sup) {
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+.reader-content :where(hr) {
+  margin: 2em auto;
+  width: 32%;
+  border: 0;
+  border-top: 1px solid var(--r-border);
+}
+
+.reader-content :where(a[id]:empty) {
+  scroll-margin-top: 90px;
+}
+
+.reader-content :where([id]) {
+  scroll-margin-top: 90px;
+}
+
+.reader-content :where(center) {
+  text-align: center;
+}

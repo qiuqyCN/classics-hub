@@ -1,9 +1,16 @@
+<script setup lang="ts">
+useHead({
+  htmlAttrs: { lang: 'zh-CN' },
+  titleTemplate: (title) => (title ? `${title} · 名著库` : '名著库 · 在线阅读经典名著'),
+  meta: [
+    { name: 'description', content: '名著库：收录中外文学经典的在线阅读站，支持目录、主题与阅读进度记录。' },
+  ],
+})
+</script>
+
 <template>
-   <div>
-    <Button>Click me</Button>
-  </div>
-  <div>
+  <NuxtLayout>
     <NuxtRouteAnnouncer />
-    <NuxtWelcome />
-  </div>
+    <NuxtPage />
+  </NuxtLayout>
 </template>
