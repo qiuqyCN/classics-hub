@@ -9,6 +9,9 @@ function submitSearch() {
 
 const navItems = [
   { label: '首页', to: '/' },
+  { label: '书库', to: '/library' },
+  { label: '作者', to: '/authors' },
+  { label: '书单', to: '/lists' },
   { label: '书架', to: '/shelf' },
 ]
 
@@ -22,9 +25,7 @@ function isActive(to: string) {
   <header class="sticky top-0 z-30 border-b border-line/80 bg-paper/90 backdrop-blur">
     <div class="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
       <NuxtLink to="/" class="flex shrink-0 items-center gap-2.5">
-        <span class="flex h-8 w-8 items-center justify-center rounded-md bg-brand font-serif-cn text-lg text-paper">
-          名
-        </span>
+        <img src="/logo-mark.svg" alt="" width="32" height="32" class="h-8 w-8 rounded-md">
         <span class="font-serif-cn text-xl font-semibold tracking-widest text-ink">名著库</span>
       </NuxtLink>
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BookDetail } from '#shared/types/library'
+import type { AuthorListResponse, AuthorSummary, BookDetail } from '#shared/types/library'
 
 definePageMeta({ layout: 'admin' })
 
@@ -17,12 +17,24 @@ if (error.value?.statusCode === 401) {
 
 useHead(() => ({ title: `${book.value?.title || '书籍编辑'} · 管理后台` }))
 
+interface SelectedAuthor {
+  id: number
+  name: string
+}
+
+const selectedAuthors = ref<SelectedAuthor[]>((book.value?.authors || []).map(item => ({ id: item.id, name: item.name })))
+const authorQuery = ref('')
+const authorResults = ref<AuthorSummary[]>([])
+const authorSearching = ref(false)
+let authorTimer: ReturnType<typeof setTimeout> | null = null
+let authorRequestId = 0
+
 const form = reactive({
   title: book.value?.title || '',
-  author: book.value?.author || '',
   category: book.value?.category || '',
   subcategory: book.value?.subcategory || '',
   region: book.value?.region || '',
+  theme: book.value?.theme || '',
   description: book.value?.description || '',
   published: book.value?.published ?? true,
   sortOrder: book.value?.sortOrder ?? 0,
@@ -30,14 +42,74 @@ const form = reactive({
 
 function applyBook(next: AdminBookDetail) {
   form.title = next.title
-  form.author = next.author
   form.category = next.category
   form.subcategory = next.subcategory
   form.region = next.region
+  form.theme = next.theme
   form.description = next.description
   form.published = next.published
   form.sortOrder = next.sortOrder
+  selectedAuthors.value = (next.authors || []).map(item => ({ id: item.id, name: item.name }))
 }
+
+async function searchAuthors(q: string) {
+  const id = ++authorRequestId
+  authorSearching.value = true
+  try {
+    const res = await $fetch<AuthorListResponse>('/api/admin/authors', { query: { q, pageSize: 10 } })
+    if (id !== authorRequestId) return
+    authorResults.value = res.items
+  } catch {
+    if (id === authorRequestId) authorResults.value = []
+  } finally {
+    if (id === authorRequestId) authorSearching.value = false
+  }
+}
+
+watch(authorQuery, (value) => {
+  if (authorTimer) clearTimeout(authorTimer)
+  const q = value.trim()
+  if (!q) {
+    authorRequestId++
+    authorResults.value = []
+    authorSearching.value = false
+    return
+  }
+  authorTimer = setTimeout(() => searchAuthors(q), 250)
+})
+
+onBeforeUnmount(() => {
+  if (authorTimer) clearTimeout(authorTimer)
+})
+
+function addExistingAuthor(author: AuthorSummary) {
+  if (!selectedAuthors.value.some(item => item.id === author.id)) {
+    selectedAuthors.value.push({ id: author.id, name: author.name })
+  }
+  authorQuery.value = ''
+  authorResults.value = []
+}
+
+function addNewAuthor(name: string) {
+  const trimmed = name.trim()
+  if (!trimmed) return
+  if (!selectedAuthors.value.some(item => item.id === 0 && item.name === trimmed)) {
+    selectedAuthors.value.push({ id: 0, name: trimmed })
+  }
+  authorQuery.value = ''
+  authorResults.value = []
+}
+
+function removeSelectedAuthor(index: number) {
+  selectedAuthors.value.splice(index, 1)
+}
+
+const hasExactAuthorResult = computed(() => {
+  const q = authorQuery.value.trim()
+  if (!q) return false
+  return authorResults.value.some(item => item.name === q)
+    || selectedAuthors.value.some(item => item.name === q)
+})
 
 const saving = ref(false)
 const message = ref('')
@@ -54,19 +126,21 @@ async function save() {
   errorMsg.value = ''
   message.value = ''
   try {
-    await $fetch(`/api/admin/books/${id}`, {
+    const updated = await $fetch<AdminBookDetail>(`/api/admin/books/${id}`, {
       method: 'PATCH',
       body: {
         title: form.title,
-        author: form.author,
+        authors: selectedAuthors.value.map(item => item.id ? { id: item.id } : { name: item.name }),
         category: form.category,
         subcategory: form.subcategory,
         region: form.region,
+        theme: form.theme,
         description: form.description,
         published: form.published,
         sortOrder: Number(form.sortOrder) || 0,
       },
     })
+    applyBook(updated)
     await refresh()
     message.value = '已保存修改'
   } catch (err: any) {
@@ -184,8 +258,64 @@ async function removeBook() {
             <input id="book-title" v-model="form.title" type="text" class="input" required>
           </div>
           <div>
-            <label for="book-author" class="mb-1.5 block text-xs text-ink-soft">作者</label>
-            <input id="book-author" v-model="form.author" type="text" class="input">
+            <label for="book-author-search" class="mb-1.5 block text-xs text-ink-soft">作者</label>
+            <div v-if="selectedAuthors.length" class="mb-2 flex flex-wrap gap-1.5">
+              <span
+                v-for="(item, index) in selectedAuthors"
+                :key="`${item.id}-${item.name}`"
+                class="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand/10 py-0.5 pl-2.5 pr-1 text-xs text-brand"
+              >
+                {{ item.name }}
+                <button
+                  type="button"
+                  class="flex h-4 w-4 items-center justify-center rounded-full text-brand/70 transition hover:bg-brand/15 hover:text-brand"
+                  :aria-label="`移除作者 ${item.name}`"
+                  @click="removeSelectedAuthor(index)"
+                >
+                  <svg viewBox="0 0 24 24" class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="m6 6 12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </span>
+            </div>
+            <div class="relative">
+              <input
+                id="book-author-search"
+                v-model="authorQuery"
+                type="search"
+                class="input"
+                placeholder="搜索已有作者，或输入新作者姓名"
+                autocomplete="off"
+              >
+              <div
+                v-if="authorQuery.trim()"
+                class="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 space-y-0.5 overflow-y-auto rounded-lg border border-line bg-paper p-1 shadow-lg"
+              >
+                <p v-if="authorSearching && !authorResults.length" class="px-2 py-2 text-xs text-ink-soft">搜索中…</p>
+                <button
+                  v-for="item in authorResults"
+                  :key="item.id"
+                  type="button"
+                  class="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition hover:bg-paper-deep/70"
+                  :class="selectedAuthors.some(a => a.id === item.id) ? 'text-brand' : 'text-ink'"
+                  @click="addExistingAuthor(item)"
+                >
+                  <span class="min-w-0 truncate">{{ item.name }}</span>
+                  <span class="shrink-0 text-[10px] text-ink-soft">
+                    {{ selectedAuthors.some(a => a.id === item.id) ? '已选' : [item.country, `${item.bookCount} 部`].filter(Boolean).join(' · ') }}
+                  </span>
+                </button>
+                <button
+                  v-if="!hasExactAuthorResult"
+                  type="button"
+                  class="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs text-brand transition hover:bg-brand/10"
+                  @click="addNewAuthor(authorQuery)"
+                >
+                  <span class="flex h-4 w-4 items-center justify-center rounded border border-brand/40">+</span>
+                  添加新作者「{{ authorQuery.trim() }}」
+                </button>
+              </div>
+            </div>
           </div>
           <div>
             <label for="book-category" class="mb-1.5 block text-xs text-ink-soft">一级分类</label>
@@ -196,7 +326,11 @@ async function removeBook() {
             <input id="book-subcategory" v-model="form.subcategory" type="text" class="input" placeholder="如：中国古典小说、外国小说">
           </div>
           <div>
-            <label for="book-region" class="mb-1.5 block text-xs text-ink-soft">国别 / 分组</label>
+            <label for="book-theme" class="mb-1.5 block text-xs text-ink-soft">专题 / 题材（第三级分类）</label>
+            <input id="book-theme" v-model="form.theme" type="text" class="input" placeholder="如：先秦诗、元杂剧、古希腊哲学">
+          </div>
+          <div>
+            <label for="book-region" class="mb-1.5 block text-xs text-ink-soft">国别（仅外国小说使用）</label>
             <input id="book-region" v-model="form.region" type="text" class="input" placeholder="如：英国、法国">
           </div>
           <div>

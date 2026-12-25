@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import type { LibraryResponse } from '#shared/types/library'
+import type { BookListIndexResponse, LibraryResponse } from '#shared/types/library'
 
 const { data } = await useFetch<LibraryResponse>('/api/library')
+const { data: listsData } = await useFetch<BookListIndexResponse>('/api/lists', {
+  query: { pageSize: 3 },
+})
 const books = computed(() => data.value?.books || [])
 const categories = computed(() => data.value?.categories || [])
 const total = computed(() => data.value?.total || 0)
+const featuredBooks = computed(() => books.value.slice(0, 8))
+const featuredLists = computed(() => listsData.value?.items || [])
 
 const keyword = ref('')
 function submitSearch() {
@@ -102,7 +107,7 @@ const shelfCount = computed(() => shelf.value.items.length)
           <NuxtLink
             v-for="cat in categories"
             :key="cat.slug"
-            :to="`/category/${cat.slug}`"
+            :to="`/library?category=${cat.slug}`"
             class="group rounded-xl border border-line bg-white/40 p-5 transition hover:border-brand/40 hover:bg-white/75 hover:shadow-sm"
           >
             <div class="flex items-baseline justify-between">
@@ -124,14 +129,29 @@ const shelfCount = computed(() => shelf.value.items.length)
 
       <section class="pt-12">
         <div class="mb-5 flex items-end justify-between">
-          <h2 class="font-serif-cn text-xl font-semibold text-ink">全部藏书</h2>
-          <span class="text-xs text-ink-soft">{{ books.length }} 部</span>
+          <h2 class="font-serif-cn text-xl font-semibold text-ink">精选藏书</h2>
+          <NuxtLink to="/library" class="text-xs text-ink-soft transition hover:text-brand">全部 {{ books.length }} 部 →</NuxtLink>
         </div>
-        <div v-if="books.length" class="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          <BookCard v-for="book in books" :key="book.id" :book="book" />
+        <div v-if="featuredBooks.length" class="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <BookCard v-for="book in featuredBooks" :key="book.id" :book="book" />
         </div>
         <div v-else class="rounded-xl border border-dashed border-line py-16 text-center text-sm text-ink-soft">
           书库还没有已发布的书籍，请先到<NuxtLink to="/admin" class="mx-1 text-brand underline">管理后台</NuxtLink>扫描导入。
+        </div>
+        <div v-if="featuredBooks.length" class="mt-10 text-center">
+          <NuxtLink to="/library" class="btn-ghost h-11 px-7">
+            进入书库 · 查看全部 {{ books.length }} 部藏书 →
+          </NuxtLink>
+        </div>
+      </section>
+
+      <section v-if="featuredLists.length" class="py-12">
+        <div class="mb-5 flex items-end justify-between">
+          <h2 class="font-serif-cn text-xl font-semibold text-ink">编辑书单</h2>
+          <NuxtLink to="/lists" class="text-xs text-ink-soft transition hover:text-brand">全部书单 →</NuxtLink>
+        </div>
+        <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <BookListCard v-for="list in featuredLists" :key="list.id" :list="list" />
         </div>
       </section>
     </div>

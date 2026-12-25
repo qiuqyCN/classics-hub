@@ -19,6 +19,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "fast-xml-parser": "^5.12.1",
+    "h3": "1.15.11",
     "nuxt": "^4.7.1",
     "pinyin-pro": "^3.29.5",
     "reka-ui": "^2.12.0",

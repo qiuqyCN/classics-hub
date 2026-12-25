@@ -20,6 +20,9 @@ async function logout() {
           名著库 · 管理后台
         </NuxtLink>
         <div class="ml-auto flex items-center gap-4 text-sm">
+          <NuxtLink to="/admin" class="text-ink-soft transition hover:text-brand">书目管理</NuxtLink>
+          <NuxtLink to="/admin/authors" class="text-ink-soft transition hover:text-brand">作者管理</NuxtLink>
+          <NuxtLink to="/admin/lists" class="text-ink-soft transition hover:text-brand">书单管理</NuxtLink>
           <NuxtLink to="/" target="_blank" class="text-ink-soft transition hover:text-brand">查看站点 ↗</NuxtLink>
           <button type="button" class="text-ink-soft transition hover:text-brand" @click="logout">退出登录</button>
         </div>

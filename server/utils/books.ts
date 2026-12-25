@@ -1,11 +1,23 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { BookDetail, BookSummary, CategoryInfo, ChapterResponse, LibraryResponse, TocItem } from '#shared/types/library'
+import type {
+  AuthorInput,
+  BookDetail,
+  BookListBrief,
+  BookSummary,
+  CategoryInfo,
+  ChapterResponse,
+  FacetOption,
+  LibraryBooksResponse,
+  LibraryResponse,
+  TocItem,
+} from '#shared/types/library'
 import { useDb, nowIso } from './db'
 import { mediaDir } from './paths'
 import { slugify } from './slug'
+import { getAuthorOptionsBySlugs, getBookAuthors, syncBookAuthors, updateBookAuthors } from './authors'
 
-interface BookRow {
+export interface BookRow {
   id: number
   slug: string
   title: string
@@ -13,6 +25,7 @@ interface BookRow {
   category: string
   subcategory: string
   region: string
+  theme: string
   description: string
   cover: string
   source_path: string
@@ -41,10 +54,12 @@ export function mapBookSummary(row: BookRow): BookSummary {
     slug: row.slug,
     title: row.title,
     author: row.author,
+    authors: getBookAuthors(row.id),
     category: row.category,
     categorySlug: slugify(row.category),
     subcategory: row.subcategory,
     region: row.region,
+    theme: row.theme,
     description: row.description,
     cover: row.cover,
     chapterCount: row.chapter_count,
@@ -55,6 +70,15 @@ export function mapBookSummary(row: BookRow): BookSummary {
   }
 }
 
+function getBookListBriefsForBook(bookId: number): BookListBrief[] {
+  const db = useDb()
+  const rows = db.prepare(`SELECT DISTINCT l.slug, l.title FROM book_lists l
+    JOIN book_list_items bli ON bli.list_id = l.id
+    WHERE bli.book_id = ? AND l.is_published = 1
+    ORDER BY l.sort_order ASC, l.id ASC`).all(bookId) as unknown as BookListBrief[]
+  return rows.map(row => ({ slug: row.slug, title: row.title }))
+}
+
 function mapBookDetail(row: BookRow): BookDetail {
   const db = useDb()
   const toc = (db.prepare('SELECT idx, title, level FROM chapters WHERE book_id = ? ORDER BY idx').all(row.id) as unknown as TocItem[])
@@ -63,6 +87,7 @@ function mapBookDetail(row: BookRow): BookDetail {
     ...mapBookSummary(row),
     sourcePath: row.source_path,
     toc,
+    lists: getBookListBriefsForBook(row.id),
     createdAt: row.created_at,
   }
 }
@@ -77,8 +102,9 @@ export function listPublishedBooks(q = ''): BookSummary[] {
   const rows = keyword
     ? db.prepare(`SELECT * FROM books WHERE published = 1 AND (
         title LIKE ? ESCAPE '\\' OR author LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\'
-        OR subcategory LIKE ? ESCAPE '\\' OR region LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\'
-      ) ORDER BY sort_order ASC, id ASC`).all(...Array(6).fill(likePattern(keyword))) as unknown as BookRow[]
+        OR subcategory LIKE ? ESCAPE '\\' OR region LIKE ? ESCAPE '\\' OR theme LIKE ? ESCAPE '\\'
+        OR description LIKE ? ESCAPE '\\'
+      ) ORDER BY sort_order ASC, id ASC`).all(...Array(7).fill(likePattern(keyword))) as unknown as BookRow[]
     : db.prepare('SELECT * FROM books WHERE published = 1 ORDER BY sort_order ASC, id ASC').all() as unknown as BookRow[]
   return rows.map(mapBookSummary)
 }
@@ -111,6 +137,147 @@ export function getLibrary(q = ''): LibraryResponse {
     categories: buildCategories(allPublished),
     books,
     total: books.length,
+  }
+}
+
+export interface LibraryBookQuery {
+  category?: string
+  subs?: string[]
+  regions?: string[]
+  themes?: string[]
+  authors?: string[]
+  sort?: string
+  page?: number
+  pageSize?: number
+}
+
+function buildFacetOptions(
+  books: BookSummary[],
+  pick: (book: BookSummary) => string,
+  order?: string[],
+): FacetOption[] {
+  const map = new Map<string, FacetOption>()
+  for (const book of books) {
+    const name = pick(book).trim()
+    if (!name) continue
+    const slug = slugify(name)
+    let option = map.get(slug)
+    if (!option) {
+      option = { name, slug, count: 0 }
+      map.set(slug, option)
+    }
+    option.count++
+  }
+  const options = [...map.values()]
+  if (order) {
+    options.sort((a, b) => {
+      const ai = order.indexOf(a.name)
+      const bi = order.indexOf(b.name)
+      if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi)
+      return a.name.localeCompare(b.name, 'zh-Hans-CN')
+    })
+  } else {
+    options.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'))
+  }
+  return options
+}
+
+function sortLibraryBooks(books: BookSummary[], sort: string): BookSummary[] {
+  const list = [...books]
+  if (sort === 'title') {
+    list.sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN') || a.id - b.id)
+  } else if (sort === 'words') {
+    list.sort((a, b) => b.wordCount - a.wordCount || a.id - b.id)
+  } else if (sort === 'updated') {
+    list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id - b.id)
+  } else {
+    list.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+  }
+  return list
+}
+
+export function queryLibraryBooks(query: LibraryBookQuery = {}): LibraryBooksResponse {
+  const allPublished = listPublishedBooks()
+  const categorySlugs = new Set(allPublished.map(book => slugify(book.category)).filter(Boolean))
+  const hasCategoryFilter = typeof query.category === 'string' && query.category.length > 0
+  const selectedCategory = hasCategoryFilter && categorySlugs.has(query.category!) ? query.category! : ''
+
+  const byCategory = !hasCategoryFilter
+    ? allPublished
+    : (selectedCategory ? allPublished.filter(book => slugify(book.category) === selectedCategory) : [])
+
+  const categoryOrder = [...new Set(allPublished.map(book => book.category).filter(Boolean))]
+  const categoryFacets = buildFacetOptions(allPublished, book => book.category, categoryOrder)
+  const subcategoryFacets = buildFacetOptions(byCategory, book => book.subcategory)
+  const selectedSubs = new Set(query.subs || [])
+  const bySub = selectedSubs.size
+    ? byCategory.filter(book => selectedSubs.has(slugify(book.subcategory)))
+    : byCategory
+
+  const regionFacets = buildFacetOptions(bySub, book => book.region)
+  const selectedRegions = new Set(query.regions || [])
+  const byRegion = selectedRegions.size
+    ? bySub.filter(book => selectedRegions.has(slugify(book.region)))
+    : bySub
+
+  const themeFacets = buildFacetOptions(byRegion, book => book.theme)
+  const selectedThemes = new Set(query.themes || [])
+  const byTheme = selectedThemes.size
+    ? byRegion.filter(book => selectedThemes.has(slugify(book.theme)))
+    : byRegion
+
+  const authorCounts = new Map<string, FacetOption>()
+  for (const book of byTheme) {
+    for (const author of book.authors) {
+      let option = authorCounts.get(author.slug)
+      if (!option) {
+        option = { name: author.name, slug: author.slug, count: 0 }
+        authorCounts.set(author.slug, option)
+      }
+      option.count++
+    }
+  }
+  const hotAuthors = [...authorCounts.values()]
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'))
+    .slice(0, 5)
+  const selectedAuthorSlugs = query.authors || []
+  const selectedAuthorSet = new Set(selectedAuthorSlugs)
+  const selectedAuthorOptions = selectedAuthorSlugs.length
+    ? getAuthorOptionsBySlugs(selectedAuthorSlugs)
+    : []
+  const authorFacets = [
+    ...selectedAuthorOptions,
+    ...hotAuthors.filter(option => !selectedAuthorSet.has(option.slug)),
+  ]
+  const filtered = selectedAuthorSet.size
+    ? byTheme.filter(book => book.authors.some(author => selectedAuthorSet.has(author.slug)))
+    : byTheme
+
+  const sorted = sortLibraryBooks(filtered, query.sort || 'default')
+  const pageSize = Math.min(500, Math.max(1, Math.round(query.pageSize || 24)))
+  const total = sorted.length
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const page = Math.min(totalPages, Math.max(1, Math.round(query.page || 1)))
+  const start = (page - 1) * pageSize
+
+  return {
+    items: sorted.slice(start, start + pageSize),
+    total,
+    page,
+    pageSize,
+    totalPages,
+    facets: {
+      categories: categoryFacets,
+      subcategories: subcategoryFacets,
+      regions: regionFacets,
+      themes: themeFacets,
+      authors: authorFacets,
+    },
+    stats: {
+      books: allPublished.length,
+      chapters: allPublished.reduce((sum, book) => sum + book.chapterCount, 0),
+      words: allPublished.reduce((sum, book) => sum + book.wordCount, 0),
+    },
   }
 }
 
@@ -173,9 +340,11 @@ export function getBookById(id: number): BookDetail | null {
 export interface BookMetaPatch {
   title?: string
   author?: string
+  authors?: AuthorInput[]
   category?: string
   subcategory?: string
   region?: string
+  theme?: string
   description?: string
   published?: boolean
   sortOrder?: number
@@ -191,23 +360,30 @@ export function updateBookMeta(id: number, patch: BookMetaPatch): BookDetail | n
     category: patch.category !== undefined ? String(patch.category).trim() : row.category,
     subcategory: patch.subcategory !== undefined ? String(patch.subcategory).trim() : row.subcategory,
     region: patch.region !== undefined ? String(patch.region).trim() : row.region,
+    theme: patch.theme !== undefined ? String(patch.theme).trim() : row.theme,
     description: patch.description !== undefined ? String(patch.description).trim() : row.description,
     published: patch.published !== undefined ? (patch.published ? 1 : 0) : row.published,
     sort_order: patch.sortOrder !== undefined && Number.isFinite(Number(patch.sortOrder)) ? Math.round(Number(patch.sortOrder)) : row.sort_order,
   }
-  db.prepare(`UPDATE books SET title = ?, author = ?, category = ?, subcategory = ?, region = ?, description = ?,
+  db.prepare(`UPDATE books SET title = ?, author = ?, category = ?, subcategory = ?, region = ?, theme = ?, description = ?,
     published = ?, sort_order = ?, updated_at = ? WHERE id = ?`).run(
     next.title,
     next.author,
     next.category,
     next.subcategory,
     next.region,
+    next.theme,
     next.description,
     next.published,
     next.sort_order,
     nowIso(),
     id,
   )
+  if (patch.authors !== undefined) {
+    updateBookAuthors(id, patch.authors)
+  } else if (patch.author !== undefined) {
+    syncBookAuthors(id, [next.author])
+  }
   return getBookById(id)
 }
 

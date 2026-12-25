@@ -222,7 +222,7 @@ function statusLabel(status: ScanResultItem['status']) {
               </td>
               <td class="px-4 py-3 text-xs text-ink-soft">
                 <p>{{ book.category || '未分类' }}<template v-if="book.subcategory"> / {{ book.subcategory }}</template></p>
-                <p v-if="book.region" class="mt-0.5">{{ book.region }}</p>
+                <p v-if="book.theme || book.region" class="mt-0.5">{{ [book.theme, book.region].filter(Boolean).join(' · ') }}</p>
               </td>
               <td class="px-4 py-3 text-xs text-ink-soft">{{ book.chapterCount }} 章</td>
               <td class="px-4 py-3 text-xs text-ink-soft">{{ formatWordCount(book.wordCount) }}</td>

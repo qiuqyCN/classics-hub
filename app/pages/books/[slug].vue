@@ -36,12 +36,16 @@ useHead(() => ({
       <nav class="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
         <NuxtLink to="/" class="transition hover:text-brand">首页</NuxtLink>
         <span>/</span>
-        <NuxtLink v-if="book.category" :to="`/category/${book.categorySlug}`" class="transition hover:text-brand">
+        <NuxtLink v-if="book.category" :to="`/library?category=${book.categorySlug}`" class="transition hover:text-brand">
           {{ book.category }}
         </NuxtLink>
         <template v-if="book.subcategory">
           <span>/</span>
           <span>{{ book.subcategory }}</span>
+        </template>
+        <template v-if="book.theme">
+          <span>/</span>
+          <span>{{ book.theme }}</span>
         </template>
         <template v-if="book.region">
           <span>/</span>
@@ -64,7 +68,15 @@ useHead(() => ({
             {{ book.title }}
           </h1>
           <p class="mt-3 text-base text-ink-soft">
-            {{ book.author || '佚名' }}
+            <template v-if="book.authors?.length">
+              <template v-for="(item, index) in book.authors" :key="item.id">
+                <span v-if="index">、</span>
+                <NuxtLink :to="`/authors/${item.slug}`" class="transition hover:text-brand">{{ item.name }}</NuxtLink>
+              </template>
+            </template>
+            <template v-else>
+              {{ book.author || '佚名' }}
+            </template>
           </p>
 
           <p v-if="book.description" class="mt-5 text-[15px] leading-8 text-ink/85">
@@ -74,6 +86,7 @@ useHead(() => ({
           <div class="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-soft">
             <span>{{ book.chapterCount }} 章</span>
             <span>{{ formatWordCount(book.wordCount) }}</span>
+            <span v-if="book.theme">{{ book.theme }}</span>
             <span v-if="book.region">{{ book.region }}</span>
           </div>
 
@@ -90,6 +103,24 @@ useHead(() => ({
           </p>
         </div>
       </div>
+
+      <section v-if="book.lists?.length" class="mt-10">
+        <h2 class="font-serif-cn text-lg font-semibold text-ink">收录于书单</h2>
+        <div class="mt-3 flex flex-wrap gap-2.5">
+          <NuxtLink
+            v-for="list in book.lists"
+            :key="list.slug"
+            :to="`/lists/${list.slug}`"
+            class="inline-flex items-center gap-2 rounded-xl border border-line bg-white/50 px-4 py-2 text-sm text-ink transition hover:border-brand/35 hover:bg-white/80 hover:text-brand"
+          >
+            <svg viewBox="0 0 24 24" class="h-3.5 w-3.5 text-brand/70" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M5 6h14M5 12h14M5 18h9" />
+            </svg>
+            {{ list.title }}
+            <span class="text-xs text-ink-soft">→</span>
+          </NuxtLink>
+        </div>
+      </section>
 
       <section class="mt-12">
         <div class="mb-4 flex items-end justify-between border-b border-line pb-3">

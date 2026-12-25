@@ -5,6 +5,7 @@ import { booksSourceDir, dataDir, mediaDir, overridesPath, uploadsDir } from './
 import { parseEpub } from './epub-parser'
 import { slugify } from './slug'
 import { nowIso, useDb } from './db'
+import { syncBookAuthors } from './authors'
 
 export interface BookOverride {
   title?: string
@@ -12,6 +13,7 @@ export interface BookOverride {
   category?: string
   subcategory?: string
   region?: string
+  theme?: string
   description?: string
   slug?: string
 }
@@ -65,7 +67,7 @@ function stripNumericPrefix(name: string): string {
   return name.replace(/^\d+\s*[-_、.．]\s*/, '').trim()
 }
 
-function derivePathMeta(relPath: string) {
+export function derivePathMeta(relPath: string) {
   const normalized = relPath.replace(/\\/g, '/')
   const parts = normalized.split('/').filter(Boolean)
   const fileName = parts[parts.length - 1] || ''
@@ -78,10 +80,12 @@ function derivePathMeta(relPath: string) {
   }
   const category = hierarchy[0] || ''
   const subcategory = hierarchy[1] || ''
-  const regionRaw = hierarchy[2] || ''
-  const region = regionRaw.replace(/小说$/, '')
+  const third = hierarchy[2] || ''
+  const isForeignNovel = category === '小说' && subcategory === '外国小说'
+  const region = isForeignNovel ? third.replace(/小说$/, '') : ''
+  const theme = third && !isForeignNovel ? third : ''
   const title = fileName.replace(/\.epub$/i, '').trim()
-  return { title, authorDir, category, subcategory, region }
+  return { title, authorDir, category, subcategory, region, theme }
 }
 
 function uniqueSlug(base: string, excludeId?: number) {
@@ -120,6 +124,7 @@ async function importEpubInternal(source: ImportSource): Promise<ImportResult> {
   const category = (override.category ?? pathMeta.category).trim()
   const subcategory = (override.subcategory ?? pathMeta.subcategory).trim()
   const region = (override.region ?? pathMeta.region).trim()
+  const theme = (override.theme ?? pathMeta.theme).trim()
   const description = (override.description ?? existing?.description ?? '').trim()
 
   const slug = existing?.slug || uniqueSlug(override.slug || title, existing?.id)
@@ -157,7 +162,7 @@ async function importEpubInternal(source: ImportSource): Promise<ImportResult> {
     let bookId: number
     if (existing) {
       db.prepare(`UPDATE books SET
-        title = ?, author = ?, category = ?, subcategory = ?, region = ?, description = ?, cover = ?,
+        title = ?, author = ?, category = ?, subcategory = ?, region = ?, theme = ?, description = ?, cover = ?,
         source_path = ?, file_size = ?, file_mtime = ?, chapter_count = ?, word_count = ?, updated_at = ?
         WHERE id = ?`).run(
         finalTitle,
@@ -165,6 +170,7 @@ async function importEpubInternal(source: ImportSource): Promise<ImportResult> {
         category,
         subcategory,
         region,
+        theme,
         description,
         cover,
         source.filePath,
@@ -179,15 +185,16 @@ async function importEpubInternal(source: ImportSource): Promise<ImportResult> {
       db.prepare('DELETE FROM chapters WHERE book_id = ?').run(bookId)
     } else {
       const insert = db.prepare(`INSERT INTO books
-        (slug, title, author, category, subcategory, region, description, cover, source_path, source_key,
+        (slug, title, author, category, subcategory, region, theme, description, cover, source_path, source_key,
          file_size, file_mtime, chapter_count, word_count, published, sort_order, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
         slug,
         finalTitle,
         finalAuthor,
         category,
         subcategory,
         region,
+        theme,
         description,
         cover,
         source.filePath,
@@ -208,6 +215,7 @@ async function importEpubInternal(source: ImportSource): Promise<ImportResult> {
     parsed.chapters.forEach((chapter, i) => {
       insertChapter.run(bookId, i + 1, chapter.level, chapter.title, chapter.html, chapter.wordCount)
     })
+    const authorNames = syncBookAuthors(bookId, finalAuthor ? [finalAuthor] : [], db)
     db.exec('COMMIT')
 
     return {
@@ -215,7 +223,7 @@ async function importEpubInternal(source: ImportSource): Promise<ImportResult> {
       id: bookId,
       slug,
       title: finalTitle,
-      author: finalAuthor,
+      author: authorNames.join('、') || finalAuthor,
       chapterCount: parsed.chapters.length,
       imageCount: parsed.images.length,
       wordCount: parsed.wordCount,
